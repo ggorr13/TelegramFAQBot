@@ -1,0 +1,170 @@
+Telegram FAQ Bot — Architecture Description
+==========================================
+
+This document describes the internal architecture and data flow of the Telegram FAQ Bot.
+
+The bot is designed using Clean Architecture principles and follows SOLID principles
+and common design patterns to ensure maintainability, extensibility, and testability.
+
+
+1. High-Level Overview
+---------------------
+
+The bot processes user messages through a clear, deterministic, and layered pipeline:
+
+Telegram -> Bot API -> Update Handler
+                       |
+                       v
+                  Command Router
+                       |
+                       v
+                  Text Normalizer
+                       |
+                       v
+                  Intent Matcher
+                       |
+                       v
+                Answer Repository
+                       |
+                       v
+                  Telegram Reply
+
+Each stage has a single responsibility and is isolated from others.
+High-level logic depends only on abstractions, not on concrete implementations.
+
+
+2. Message Receiving
+--------------------
+
+The bot uses Telegram long polling via the Telegram.Bot library.
+
+- Only message updates (UpdateType.Message) are processed
+- Other update types (edited messages, callbacks, etc.) are ignored
+- Each incoming message is handled independently
+
+This design ensures predictable behavior, simplicity, and avoids unnecessary processing.
+
+
+3. Command Handling
+-------------------
+
+Commands are processed before any text normalization or intent matching.
+
+Supported commands:
+- /start
+- /help
+- /topics
+
+A dedicated Command Router checks whether the incoming message is a command.
+If a command is recognized, a predefined response is returned immediately.
+
+This separation prevents command logic from being mixed with FAQ intent logic
+and strictly follows the Single Responsibility Principle.
+
+
+4. Text Normalization
+--------------------
+
+If the message is not a command, it is passed to the Text Normalizer.
+
+Normalization includes:
+- Converting text to lowercase
+- Removing punctuation and collapsing extra whitespace
+- Converting common Latin Armenian keywords into Armenian equivalents
+
+Examples:
+- "hetadzgvac"        -> "հետաձգված"
+- "yndhatvats"        -> "ընդհատված"
+- "jekpot" / "jackpot" -> "ջեքփոթ"
+
+The normalization process is intentionally keyword-based rather than a full
+transliteration engine. This keeps behavior predictable and avoids false positives.
+
+This approach allows the bot to support both Armenian script and Armenian written
+in Latin alphabet without using AI or heavy NLP libraries.
+
+
+5. Intent Matching
+------------------
+
+Intent matching is implemented using a rule-based approach following the Strategy pattern.
+
+Each intent is represented by a separate rule class that contains:
+- A MatchScore(text) method to calculate relevance
+- A reference to the corresponding answer
+
+The Intent Matcher performs the following steps:
+1. Evaluates all registered intent rules
+2. Calculates a score for each rule
+3. Selects the rule with the highest score
+4. Returns the corresponding answer
+
+If all rules return a score of 0, a default fallback response is returned.
+
+This design follows the Open/Closed Principle:
+new intents can be added by introducing new rule classes without modifying
+existing matching logic.
+
+
+6. Answer Repository
+--------------------
+
+All response texts are stored in an Answer Repository.
+
+- Acts as a single source of truth for FAQ content
+- Stores short, regulation-based summaries
+- Is fully decoupled from intent matching logic
+
+The repository abstraction allows:
+- Easy updates to answer wording
+- Replacing in-memory storage with JSON or database storage
+- Adding localization support in the future
+
+Rules depend only on the repository interface, following the Dependency Inversion Principle.
+
+
+7. Error Handling and Logging
+----------------------------
+
+- All incoming messages are logged with UTC timestamps
+- Errors from the Telegram polling loop are logged centrally
+- Logging is minimal and appropriate for a test-task scope
+
+This ensures transparency while keeping the system simple and readable.
+
+
+8. Configuration and Security
+-----------------------------
+
+- Telegram bot token is provided via environment variables
+- No secrets are hardcoded in source code
+- The application can be safely committed to a public repository
+
+This follows basic security and configuration best practices.
+
+
+9. Design Principles and Patterns
+---------------------------------
+
+SOLID principles applied:
+- Single Responsibility Principle (SRP)
+- Open/Closed Principle (OCP)
+- Dependency Inversion Principle (DIP)
+
+Design patterns used:
+- Strategy (intent matching rules)
+- Router (command handling)
+- Repository (answer storage)
+- Composition Root (dependency wiring in Program.cs)
+
+
+10. Summary
+-----------
+
+The architecture is intentionally simple but robust.
+
+It provides:
+- Clear separation of concerns
+- Deterministic and predictable behavior
+- Easy extensibility without refactoring
+- Clean, readable, and testable code
